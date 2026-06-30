@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SNAKE - Clasico</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#0a0a0a;display:flex;justify-content:center;align-items:center;height:100vh;font-family:'Courier New',monospace;overflow:hidden}
+  #game-wrapper{display:flex;gap:25px;align-items:flex-start}
+  #side-panel{display:flex;flex-direction:column;gap:15px;width:160px}
+  .panel-box{background:#111;border:2px solid #0f0;border-radius:6px;padding:12px;text-align:center;box-shadow:0 0 10px rgba(0,255,0,0.1)}
+  .panel-box h3{color:#0a0;font-size:11px;text-transform:uppercase;letter-spacing:2px;margin-bottom:8px}
+  .panel-box .value{color:#0f0;font-size:24px;font-weight:bold;text-shadow:0 0 5px #0f0}
+  #game-container{position:relative;border:3px solid #0f0;box-shadow:0 0 25px rgba(0,255,0,0.2),inset 0 0 30px rgba(0,255,0,0.05)}
+  canvas{display:block;background:#000}
+  #start-screen,#gameover-screen{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,0,0.93);z-index:10;color:#0f0}
+  #start-screen h1{font-size:56px;color:#0f0;text-shadow:0 0 15px #0f0,0 0 30px #0f0;letter-spacing:8px;margin-bottom:10px;animation:glow 2s infinite}
+  @keyframes glow{0%,100%{text-shadow:0 0 15px #0f0,0 0 30px #0f0}50%{text-shadow:0 0 25px #0f0,0 0 50px #0f0,0 0 75px #0a0}}
+  #start-screen .subtitle{color:#0a0;font-size:13px;letter-spacing:6px;margin-bottom:25px}
+  .controls-info{background:#0a0a0a;padding:12px;border:1px solid #0a0;border-radius:6px;margin:10px 0;text-align:left;font-size:12px;color:#888;line-height:1.8}
+  .controls-info span{color:#0f0;font-weight:bold}
+  .mode-btns{display:flex;flex-direction:column;gap:8px;margin:15px 0}
+  .mode-btn{padding:8px 20px;font-size:13px;background:#0a0a0a;color:#0f0;border:1px solid #0f0;cursor:pointer;border-radius:4px;transition:all 0.2s;font-family:'Courier New',monospace;text-transform:uppercase}
+  .mode-btn:hover{background:#0f0;color:#000}
+  .mode-btn.active{background:#0f0;color:#000;font-weight:bold}
+  .btn{padding:14px 50px;font-size:20px;background:#0f0;color:#000;border:none;cursor:pointer;font-weight:bold;text-transform:uppercase;font-family:'Courier New',monospace;letter-spacing:2px;border-radius:6px;transition:all 0.2s;box-shadow:0 0 15px rgba(0,255,0,0.3)}
+  .btn:hover{transform:scale(1.05);box-shadow:0 0 25px rgba(0,255,0,0.5)}
+  #gameover-screen h1{font-size:44px;color:#f00;text-shadow:0 0 20px #f00;margin-bottom:10px}
+  #gameover-screen p{color:#0f0;font-size:16px;margin:4px 0}
+  #new-record{color:#ff0;font-size:22px;text-shadow:0 0 15px #ff0;animation:blink 0.5s infinite;margin:8px 0}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+  .hidden{display:none!important}
+  #length-bar{height:4px;background:#0a0a0a;border-radius:2px;margin-top:6px;overflow:hidden;border:1px solid #0a0}
+  #length-progress{height:100%;background:linear-gradient(90deg,#0f0,#0a0);transition:width 0.3s;width:0%}
+  .special-food{color:#f80;font-size:11px;margin-top:5px}
+</style>
+</head>
+<body>
+<div id="game-wrapper">
+  <div id="side-panel">
+    <div class="panel-box">
+      <h3>SCORE</h3>
+      <div class="value" id="score">0</div>
+    </div>
+    <div class="panel-box">
+      <h3>HI-SCORE</h3>
+      <div class="value" id="hiscore" style="color:#f80">0</div>
+    </div>
+    <div class="panel-box">
+      <h3>LENGTH</h3>
+      <div class="value" id="length">3</div>
+      <div id="length-bar"><div id="length-progress"></div></div>
+    </div>
+    <div class="panel-box">
+      <h3>LEVEL</h3>
+      <div class="value" id="level">1</div>
+    </div>
+    <div class="panel-box">
+      <h3>FOOD</h3>
+      <div class="special-food" id="food-info">Normal</div>
+    </div>
+    <div class="panel-box" style="padding:8px">
+      <h3>CONTROLS</h3>
+      <div class="controls-info" style="margin:0;font-size:11px">
+        <span>←→↑↓</span> Mover<br>
+        <span>P</span> Pausa<br>
+        <span>ESPACIO</span> Boost
+      </div>
+    </div>
+  </div>
+
+  <div id="game-container">
+    <canvas id="game" width="600" height="600"></canvas>
+    <div id="start-screen">
+      <h1>SNAKE</h1>
+      <div class="subtitle">CLASICO</div>
+      <div class="mode-btns">
+        <button class="mode-btn active" data="classic" onclick="setMode('classic',this)">Clasico</button>
+        <button class="mode-btn" data="obstacles" onclick="setMode('obstacles',this)">Obstaculos</button>
+        <button class="mode-btn" data="speed" onclick="setMode('speed',this)">Velocidad+</button>
+      </div>
+      <button class="btn" onclick="startGame()">JUGAR</button>
+    </div>
+    <div id="gameover-screen" class="hidden">
+      <h1>GAME OVER</h1>
+      <p>Score: <span id="final-score" style="font-size:28px;color:#fff">0</span></p>
+      <p>Length: <span id="final-length" style="color:#0f0">0</span></p>
+      <p>Level: <span id="final-level" style="color:#f80">0</span></p>
+      <div id="new-record" class="hidden">NEW HIGH SCORE!</div>
+      <button class="btn" onclick="resetGame()">REINTENTAR</button>
+    </div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const W=600,H=600,CELL=20,COLS=30,ROWS=30;
+
+let snake=[],food={},direction=1,nextDir=1,score=0,hiScore=localStorage.getItem('snake-hi')||0,gameRunning=false,paused=false,level=1,speed=120,lastMove=0,particles=[],mode='classic',obstacles=[],specialFood=null,specialTimer=0,combo=0,comboTimer=0,foodEaten=0,screenShake=0,frame=0,boost=false,boostEnergy=100;
+
+let foodTypes={normal:{color:'#f00',score:10,grow:1},bonus:{color:'#ff0',score:30,grow:2},mega:{color:'#f0f',score:50,grow:3}};
+
+function setMode(m,btn){
+  mode=m;
+  document.querySelectorAll('.mode-btn').forEach(b=>b.classList.remove('active'));
+  btn.classList.add('active');
+}
+
+function initGame(){
+  snake=[{x:15,y:15},{x:14,y:15},{x:13,y:15}];
+  direction=1;nextDir=1;score=0;level=1;speed=mode==='speed'?90:120;obstacles=[];
+  specialFood=null;specialTimer=0;combo=0;comboTimer=0;foodEaten=0;boost=false;boostEnergy=100;
+  spawnFood();initObstacles();
+}
+
+function initObstacles(){
+  if(mode!=='obstacles')return;
+  obstacles=[];
+  const count=8+level*3;
+  for(let i=0;i<count;i++){
+    let ox,oy;
+    do{ox=Math.floor(Math.random()*COLS);oy=Math.floor(Math.random()*ROWS);}
+    while(snake.some(s=>s.x===ox&&s.y===oy)||(food&&food.x===ox&&food.y===oy)||(specialFood&&specialFood.x===ox&&specialFood.y===oy)||(ox>10&&ox<20&&oy>10&&oy<20));
+    obstacles.push({x:ox,y:oy});
+  }
+}
+
+function spawnFood(){
+  let fx,fy;
+  do{fx=Math.floor(Math.random()*COLS);fy=Math.floor(Math.random()*ROWS);}
+  while(snake.some(s=>s.x===fx&&s.y===fy)||(specialFood&&specialFood.x===fx&&specialFood.y===fy)||obstacles.some(o=>o.x===fx&&o.y===fy));
+  const r=Math.random();
+  const type=r<0.7?'normal':r<0.9?'bonus':'mega';
+  const ft=foodTypes[type];
+  food={x:fx,y:fy,...ft,type};
+}
+
+function spawnSpecialFood(){
+  if(specialFood)return;
+  let fx,fy;
+  do{fx=Math.floor(Math.random()*COLS);fy=Math.floor(Math.random()*ROWS);}
+  while(snake.some(s=>s.x===fx&&s.y===fy)||(food&&food.x===fx&&food.y===fy)||obstacles.some(o=>o.x===fx&&o.y===fy));
+  specialFood={x:fx,y:fy,color:'#0ff',score:100,grow:0,timer:300};
+  document.getElementById('food-info').textContent='ESPECIAL!';
+  document.getElementById('food-info').style.color='#0ff';
+}
+
+function startGame(){
+  document.getElementById('start-screen').classList.add('hidden');
+  gameRunning=true;paused=false;initGame();updateUI();requestAnimationFrame(gameLoop);
+}
+
+function resetGame(){
+  document.getElementById('gameover-screen').classList.add('hidden');
+  startGame();
+}
+
+function togglePause(){
+  if(!gameRunning)return;paused=!paused;if(!paused){lastMove=performance.now();requestAnimationFrame(gameLoop);}
+}
+
+function gameOver(){
+  gameRunning=false;
+  document.getElementById('final-score').textContent=score;
+  document.getElementById('final-length').textContent=snake.length;
+  document.getElementById('final-level').textContent=level;
+  if(score>hiScore){hiScore=score;localStorage.setItem('snake-hi',hiScore);document.getElementById('new-record').classList.remove('hidden');}
+  else{document.getElementById('new-record').classList.add('hidden');}
+  document.getElementById('hiscore').textContent=hiScore;
+  document.getElementById('gameover-screen').classList.remove('hidden');
+}
+
+function updateUI(){
+  document.getElementById('score').textContent=score;
+  document.getElementById('hiscore').textContent=hiScore;
+  document.getElementById('length').textContent=snake.length;
+  document.getElementById('level').textContent=level;
+  const lenProg=Math.min((snake.length-3)/20,1)*100;
+  document.getElementById('length-progress').style.width=lenProg+'%';
+}
+
+function moveSnake(){
+  direction=nextDir;
+  const head=snake[0];
+  let nx=head.x,ny=head.y;
+  switch(direction){
+    case 0:ny--;break;case 1:nx++;break;case 2:ny++;break;case 3:nx--;break;
+  }
+
+  if(nx<0)nx=COLS-1;if(nx>=COLS)nx=0;if(ny<0)ny=ROWS-1;if(ny>=ROWS)ny=0;
+
+  if(snake.some(s=>s.x===nx&&s.y===ny)||obstacles.some(o=>o.x===nx&&o.y===ny)){
+    gameOver();return;
+  }
+
+  snake.unshift({x:nx,y:ny});
+
+  let ate=false;
+  if(nx===food.x&&ny===food.y){
+    combo++;comboTimer=180;
+    let pts=food.score*(combo>1?Math.min(combo,5):1);
+    score+=pts;foodEaten++;
+    for(let i=0;i<food.grow;i++)snake.push({...snake[snake.length-1]});
+    createParticles(nx*CELL+CELL/2,ny*CELL+CELL/2,food.color,8);
+    playSound(800,0.04,0.05);
+    ate=true;
+  }
+
+  if(specialFood&&nx===specialFood.x&&ny===specialFood.y){
+    score+=specialFood.score;boostEnergy=Math.min(boostEnergy+50,100);
+    specialFood=null;document.getElementById('food-info').textContent=food?food.type.toUpperCase():'Normal';
+    document.getElementById('food-info').style.color=food?food.color:'#888';
+    createParticles(nx*CELL+CELL/2,ny*CELL+CELL/2,'#0ff',15);
+    playSound(1200,0.08,0.06);
+    ate=true;
+  }
+
+  if(!ate)snake.pop();
+  else{spawnFood();}
+
+  if(ate&&foodEaten%10===0&&foodEaten>0)spawnSpecialFood();
+
+  if(specialFood){
+    specialFood.timer--;
+    if(specialFood.timer<=0){specialFood=null;document.getElementById('food-info').textContent=food.type.toUpperCase();document.getElementById('food-info').style.color=food.color;}
+  }
+
+  if(comboTimer>0){comboTimer--;if(comboTimer<=0)combo=0;}
+
+  const newLevel=Math.floor((snake.length-3)/5)+1;
+  if(newLevel>level){
+    level=newLevel;
+    speed=Math.max(50,(mode==='speed'?90:120)-(level-1)*8);
+    createParticles(W/2,H/2,'#0f0',20);
+    initObstacles();
+  }
+}
+
+function createParticles(x,y,color,count){
+  for(let i=0;i<count;i++){
+    particles.push({x,y,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:18,color,size:Math.random()*4+2});
+  }
+}
+
+function updateParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life--;
+    if(p.life<=0)particles.splice(i,1);
+  }
+  if(screenShake>0)screenShake-=0.5;
+}
+
+function drawGrid(){
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle='rgba(0,255,0,0.04)';
+  for(let x=0;x<=W;x+=CELL){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<=H;y+=CELL){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+}
+
+function drawSnake(){
+  snake.forEach((seg,i)=>{
+    const alpha=1-i/snake.length*0.3;
+    ctx.globalAlpha=alpha;
+
+    if(i===0){
+      ctx.fillStyle=boost?'#ff0':'#0f0';
+      ctx.shadowColor=boost?'#ff0':'#0f0';ctx.shadowBlur=10;
+      ctx.fillRect(seg.x*CELL+1,seg.y*CELL+1,CELL-2,CELL-2);
+      ctx.shadowBlur=0;
+
+      ctx.fillStyle='#000';
+      const eyeOff=direction===0?{x:0,y:-3}:direction===1?{x:3,y:0}:direction===2?{x:0,y:3}:{x:-3,y:0};
+      ctx.beginPath();ctx.arc(seg.x*CELL+CELL/2+eyeOff.x-3,seg.y*CELL+CELL/2+eyeOff.y-2,2.5,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(seg.x*CELL+CELL/2+eyeOff.x+3,seg.y*CELL+CELL/2+eyeOff.y-2,2.5,0,Math.PI*2);ctx.fill();
+    }else{
+      const green=Math.max(50,200-i*3);
+      ctx.fillStyle=`rgb(0,${green},0)`;
+      const shrink=i*0.3;
+      ctx.fillRect(seg.x*CELL+1+shrink,seg.y*CELL+1+shrink,CELL-2-shrink*2,CELL-2-shrink*2);
+
+      if(i%3===0&&i>2){
+        ctx.fillStyle='rgba(0,100,0,0.5)';
+        ctx.fillRect(seg.x*CELL+5,seg.y*CELL+5,CELL-10,CELL-10);
+      }
+    }
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawFood(){
+  if(!food)return;
+  const pulse=Math.sin(frame*0.08)*3;
+  ctx.fillStyle=food.color;ctx.shadowColor=food.color;ctx.shadowBlur=12;
+  ctx.beginPath();
+  ctx.arc(food.x*CELL+CELL/2,food.y*CELL+CELL/2,6+pulse,0,Math.PI*2);ctx.fill();
+  ctx.shadowBlur=0;
+
+  ctx.fillStyle='#fff';ctx.font='8px monospace';ctx.textAlign='center';
+  ctx.fillText('+'+food.score,food.x*CELL+CELL/2,food.y*CELL-8);
+}
+
+function drawSpecialFood(){
+  if(!specialFood)return;
+  const blink=Math.floor(frame/6)%2===0;
+  if(!blink)return;
+  ctx.fillStyle=specialFood.color;ctx.shadowColor=specialFood.color;ctx.shadowBlur=15;
+  ctx.fillRect(specialFood.x*CELL+3,specialFood.y*CELL+3,CELL-6,CELL-6);
+  ctx.fillStyle='#fff';ctx.font='bold 10px monospace';ctx.textAlign='center';
+  ctx.fillText('100',specialFood.x*CELL+CELL/2,specialFood.y*CELL+CELL/2+4);
+  ctx.shadowBlur=0;
+
+  ctx.strokeStyle=specialFood.color;ctx.globalAlpha=0.3;
+  ctx.beginPath();ctx.arc(specialFood.x*CELL+CELL/2,specialFood.y*CELL+CELL/2,12+Math.sin(frame*0.1)*4,0,Math.PI*2);ctx.stroke();
+  ctx.globalAlpha=1;
+}
+
+function drawObstacles(){
+  obstacles.forEach(o=>{
+    ctx.fillStyle='#f00';ctx.globalAlpha=0.8;
+    ctx.fillRect(o.x*CELL+2,o.y*CELL+2,CELL-4,CELL-4);
+    ctx.strokeStyle='#f80';ctx.strokeRect(o.x*CELL+4,o.y*CELL+4,CELL-8,CELL-8);
+    ctx.globalAlpha=1;
+  });
+}
+
+function drawParticles(){
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.life/18;
+    ctx.fillStyle=p.color;
+    ctx.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size);
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawUI(){
+  ctx.fillStyle='rgba(0,0,0,0.7)';ctx.fillRect(0,0,W,28);
+  ctx.fillStyle='#0f0';ctx.font='bold 14px monospace';ctx.textAlign='left';
+  ctx.fillText('SCORE: '+score,10,20);
+  ctx.textAlign='center';ctx.fillText('LEVEL '+level,W/2,20);
+  ctx.textAlign='right';ctx.fillText('HI: '+hiScore,W-10,20);
+
+  ctx.fillStyle='rgba(0,50,0,0.5)';ctx.fillRect(10,H-22,100,14);
+  ctx.fillStyle=boostEnergy>30?'#0f0':'#f00';
+  ctx.fillRect(12,H-20,Math.max(0,boostEnergy)*0.96,10);
+  ctx.fillStyle='#0a0';ctx.font='9px monospace';ctx.textAlign='left';
+  ctx.fillText('BOOST',14,H-10);
+}
+
+let audioCtx;
+function playSound(freq,dur,vol){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+  osc.type='square';osc.frequency.value=freq;
+  gain.gain.setValueAtTime(vol,audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+dur);
+  osc.connect(gain);gain.connect(audioCtx.destination);
+  osc.start();osc.stop(audioCtx.currentTime+dur);
+}
+
+function gameLoop(time){
+  if(!gameRunning||paused)return;
+  frame++;
+
+  ctx.save();
+  if(screenShake>0)ctx.translate((Math.random()-0.5)*screenShake,(Math.random()-0.5)*screenShake);
+
+  if(boost){boostEnergy-=0.5;if(boostEnergy<=0)boost=false;}
+
+  if(time-lastMove>(boost?speed*0.5:speed)){moveSnake();lastMove=time;}
+  updateParticles();
+
+  drawGrid();drawObstacles();drawFood();drawSpecialFood();drawSnake();drawParticles();drawUI();
+
+  ctx.restore();
+  updateUI();
+  requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='p'||e.key==='P'){togglePause();return;}
+  if(paused||!gameRunning)return;
+  switch(e.key){
+    case 'ArrowUp':case 'w':case 'W':if(direction!==2)nextDir=0;break;
+    case 'ArrowRight':case 'd':case 'D':if(direction!==3)nextDir=1;break;
+    case 'ArrowDown':case 's':case 'S':if(direction!==0)nextDir=2;break;
+    case 'ArrowLeft':case 'a':case 'A':if(direction!==1)nextDir=3;break;
+    case ' ':boost=boostEnergy>0;break;
+  }
+});
+
+document.addEventListener('keyup',e=>{if(e.key===' ')boost=false;});
+
+document.getElementById('hiscore').textContent=hiScore;
+</script>
+</body>
+</html>

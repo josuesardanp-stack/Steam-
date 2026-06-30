@@ -1,0 +1,429 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PAC-MAN - Clasico</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#000;display:flex;justify-content:center;align-items:center;height:100vh;font-family:'Courier New',monospace;overflow:hidden}
+  #game-wrapper{display:flex;flex-direction:column;align-items:center;gap:10px}
+  #ui{display:flex;gap:40px;color:#fff;font-size:18px;font-weight:bold;text-shadow:0 0 10px}
+  #ui span{color:#ff0}
+  #game-container{position:relative;border:3px solid #2121de;box-shadow:0 0 20px rgba(33,33,222,0.3)}
+  canvas{display:block;background:#000}
+  #start-screen,#gameover-screen{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,0,0.92);z-index:10;color:#ff0}
+  #start-screen h1{font-size:52px;color:#ff0;text-shadow:0 0 20px #ff0;margin-bottom:10px;animation:pulse 1s infinite}
+  @keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.08)}}
+  #start-screen p{color:#ffb8ae;font-size:13px;margin:3px 0}
+  #start-screen .controls{color:#fff;font-size:12px;margin-top:15px;background:rgba(255,255,255,0.05);padding:12px 20px;border-radius:8px}
+  #start-screen .controls span{color:#0ff;margin:0 8px}
+  .btn{margin-top:20px;padding:14px 50px;font-size:22px;background:#ff0;color:#000;border:none;cursor:pointer;font-weight:bold;border-radius:8px;text-transform:uppercase;font-family:'Courier New',monospace;box-shadow:0 0 15px rgba(255,255,0,0.4);transition:all 0.2s}
+  .btn:hover{transform:scale(1.08);box-shadow:0 0 25px rgba(255,255,0,0.7)}
+  #gameover-screen h1{font-size:44px;color:#f00;text-shadow:0 0 20px #f00;margin-bottom:10px}
+  #gameover-screen p{color:#ff0;font-size:18px;margin:5px 0}
+  #new-record{color:#0f0;font-size:24px;text-shadow:0 0 15px #0f0;animation:blink 0.5s infinite}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.4}}
+  .hidden{display:none!important}
+  .fruit-indicator{font-size:20px}
+</style>
+<base target="_blank">
+</head>
+<body>
+<div id="game-wrapper">
+  <div id="ui">
+    <div>SCORE: <span id="score">0</span></div>
+    <div class="fruit-indicator" id="fruit"></div>
+    <div>HI: <span id="hiscore">0</span></div>
+  </div>
+  <div id="game-container">
+    <canvas id="game" width="760" height="640"></canvas>
+    <div id="start-screen">
+      <h1>PAC-MAN</h1>
+      <p style="font-size:20px;color:#ffb8ae">Come todos los puntos y evita a los fantasmas!</p>
+      <div class="controls">
+        <span>←↑↓→</span> Moverse <span>P</span> Pausa
+      </div>
+      <p style="margin-top:10px;color:#f00;font-size:11px">PUNTOS GRANDES = Fantasmas asustados!</p>
+      <button class="btn" onclick="startGame()">JUGAR</button>
+    </div>
+    <div id="gameover-screen" class="hidden">
+      <h1>GAME OVER</h1>
+      <p>Score: <span id="final-score">0</span></p>
+      <div id="new-record" class="hidden">NEW HIGH SCORE!</div>
+      <button class="btn" onclick="resetGame()">REINTENTAR</button>
+    </div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const CELL=40,COLS=19,ROWS=16,W=760,H=640;
+
+const MAZE=[
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1],
+  [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+  [1,3,1,1,2,1,1,1,2,1,2,1,1,1,2,1,1,3,1],
+  [1,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,1],
+  [1,2,1,1,2,1,2,1,1,1,1,1,2,1,2,1,1,2,1],
+  [1,2,2,2,2,1,2,2,2,1,2,2,2,1,2,2,2,2,1],
+  [1,1,1,1,2,1,1,1,0,1,0,1,1,1,2,1,1,1,1],
+  [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+  [1,1,1,1,2,1,0,1,1,0,1,1,0,1,2,1,1,1,1],
+  [1,0,0,0,2,0,0,1,0,0,0,1,0,0,2,0,0,0,1],
+  [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+  [0,0,0,1,2,1,0,0,0,0,0,0,0,1,2,1,0,0,0],
+  [1,1,1,1,2,1,0,1,1,1,1,1,0,1,2,1,1,1,1],
+  [1,2,2,2,2,2,2,2,2,1,2,2,2,2,2,2,2,2,1],
+  [1,2,1,1,1,1,1,1,2,1,2,1,1,1,1,1,1,2,1],
+  [1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1]
+];
+
+let board=[];
+let pacman={x:9,y:13,dir:0,nextDir:0,frame:0,mouth:0,dead:false,deadFrame:0};
+let ghosts=[],score=0,hiScore=localStorage.getItem('pacman-hi')||0,lives=3,dots=0,gameRunning=false,paused=false,fruits=[],fruitTimer=0,level=1,frightened=false,frightTimer=0,ghostScore=200;
+
+const GHOST_COLORS={BLINKY:'#f00',PINKY:'#ffb8ae',INKY:'#0ff',CLYDE:'#f80'};
+const DIRS=[[0,-1],[0,1],[-1,0],[1,0]];
+
+function cloneMaze(){
+  board=MAZE.map(r=>[...r]);dots=0;
+  for(let y=0;y<ROWS;y++)for(let x=0;x<COLS;x++)if(board[y][x]===2||board[y][x]===3)dots++;
+}
+
+function createGhost(type,x,y){
+  return {type,x,y,dir:Math.floor(Math.random()*4),frightened:false,eaten:false,homeX:x,homeY:y,scatterTarget:getScatterTarget(type),speed:1,frame:0};
+}
+
+function getScatterTarget(type){
+  const targets={BLINKY:[17,1],PINKY:[2,1],INKY:[17,13],CLYDE:[2,13]};
+  return targets[type]||[9,7];
+}
+
+function initGame(){
+  cloneMaze();
+  pacman={x:9,y:13,dir:3,nextDir:3,frame:0,mouth:0,dead:false,deadFrame:0};
+  ghosts=[createGhost('BLINKY',9,7),createGhost('PINKY',8,7),createGhost('INKY',10,7),createGhost('CLYDE',9,6)];
+  fruits=[];fruitTimer=0;frightened=false;frightTimer=0;ghostScore=200;
+}
+
+function startGame(){
+  document.getElementById('start-screen').classList.add('hidden');
+  gameRunning=true;paused=false;score=0;lives=3;level=1;
+  initGame();updateUI();requestAnimationFrame(gameLoop);
+}
+
+function resetGame(){
+  document.getElementById('gameover-screen').classList.add('hidden');
+  startGame();
+}
+
+function togglePause(){
+  if(!gameRunning)return;paused=!paused;if(!paused)requestAnimationFrame(gameLoop);
+}
+
+function gameOver(){
+  gameRunning=false;
+  document.getElementById('final-score').textContent=score;
+  if(score>hiScore){hiScore=score;localStorage.setItem('pacman-hi',hiScore);document.getElementById('new-record').classList.remove('hidden');}
+  else{document.getElementById('new-record').classList.add('hidden');}
+  document.getElementById('hiscore').textContent=hiScore;
+  document.getElementById('gameover-screen').classList.remove('hidden');
+}
+
+function updateUI(){
+  document.getElementById('score').textContent=score;
+  document.getElementById('hiscore').textContent=hiScore;
+}
+
+function canMove(x,y){
+  const cx=Math.floor(x),cy=Math.floor(y);
+  if(cx<0||cx>=COLS||cy<0||cy>=ROWS)return false;
+  return board[cy]&&board[cy][cx]!==1;
+}
+
+function getNeighbors(x,y){
+  const n=[];
+  for(let i=0;i<4;i++){
+    const nx=x+DIRS[i][0],ny=y+DIRS[i][1];
+    if(canMove(nx,ny))n.push([nx,ny,i]);
+  }
+  return n;
+}
+
+function dist(a,b){return Math.abs(a[0]-b[0])+Math.abs(a[1]-b[1]);}
+
+function updateGhost(g){
+  if(g.eaten){
+    const d=dist([g.x,g.y],[g.homeX,g.homeY]);
+    if(d<0.5){g.eaten=false;g.frightened=false;return;}
+    const n=getNeighbors(Math.floor(g.x),Math.floor(g.y));
+    let best=n[0],bestD=Infinity;
+    for(const c of n){const dd=dist([c[0],c[1]],[g.homeX,g.homeY]);if(dd<bestD&&c[2]!==(g.dir^1)){bestD=dd;best=c;}}
+    if(best){g.x=best[0]+0.5;g.y=best[1]+0.5;g.dir=best[2];}
+    return;
+  }
+
+  let target;
+  if(g.frightened){
+    const n=getNeighbors(Math.floor(g.x),Math.floor(g.y));
+    const valid=n.filter(c=>c[2]!==(g.dir^1));
+    if(valid.length>0){const r=valid[Math.floor(Math.random()*valid.length)];g.x=r[0]+0.5;g.y=r[1]+0.5;g.dir=r[2];}
+    return;
+  }
+
+  const mode=frightened?'CHASE':'SCATTER';
+  if(mode==='CHASE'){
+    const px=Math.floor(pacman.x),py=Math.floor(pacman.y);
+    switch(g.type){
+      case 'BLINKY':target=[px,py];break;
+      case 'PINKY':target=[px+DIRS[pacman.dir][0]*4,py+DIRS[pacman.dir][1]*4];break;
+      case 'INKY':target=[px+DIRS[pacman.dir][0]*2,py+DIRS[pacman.dir][1]*2];break;
+      case 'CLYDE':target=dist([g.x,g.y],[px,py])>8?[px,py]:g.scatterTarget;break;
+    }
+  }else{target=g.scatterTarget;}
+
+  const n=getNeighbors(Math.floor(g.x),Math.floor(g.y));
+  const valid=n.filter(c=>c[2]!==(g.dir^1)||n.length===1);
+  if(valid.length===0)return;
+
+  let best=valid[0],bestD=Infinity;
+  for(const c of valid){
+    const dd=dist([c[0],c[1]],target);
+    if(dd<bestD){bestD=dd;best=c;}
+  }
+  g.x=best[0]+0.5;g.y=best[1]+0.5;g.dir=best[2];
+}
+
+function update(){
+  if(pacman.dead){
+    pacman.deadFrame++;
+    if(pacman.deadFrame>90){
+      lives--;if(lives<=0){gameOver();return;}
+      pacman={x:9,y:13,dir:3,nextDir:3,frame:0,mouth:0,dead:false,deadFrame:0};
+      ghosts.forEach(g=>{g.x=g.homeX+0.5;g.y=g.homeY+0.5;g.dir=Math.floor(Math.random()*4);g.frightened=false;g.eaten=false;});
+    }
+    return;
+  }
+
+  const nx=pacman.x+DIRS[pacman.nextDir][0]*0.12;
+  const ny=pacman.y+DIRS[pacman.nextDir][1]*0.12;
+  if(canMove(nx,ny)){pacman.dir=pacman.nextDir;}
+
+  const mx=pacman.x+DIRS[pacman.dir][0]*0.12;
+  const my=pacman.y+DIRS[pacman.dir][1]*0.12;
+  if(canMove(mx,my)){pacman.x=mx;pacman.y=my;}
+
+  pacman.mouth+=0.15;
+
+  const gx=Math.floor(pacman.x),gy=Math.floor(pacman.y);
+  if(gx>=0&&gx<COLS&&gy>=0&&gy<ROWS){
+    if(board[gy][gx]===2){board[gy][gx]=0;score+=10;dots--;playSound(800,0.03,0.04);}
+    if(board[gy][gx]===3){board[gy][gx]=0;score+=50;dots--;activateFrightened();playSound(400,0.1,0.06);}
+  }
+
+  if(dots<=0){level++;initGame();}
+
+  fruitTimer++;
+  if(fruitTimer>600&&fruits.length===0){
+    const fruitTypes=['cherry','strawberry','orange','apple','melon','galaxian','bell','key'];
+    const f=fruitTypes[Math.min(level-1,fruitTypes.length-1)];
+    fruits.push({x:9,y:10,type:f,score:[100,300,500,700,1000,2000,3000,5000][Math.min(level-1,7)],timer:600});
+  }
+  fruits.forEach((f,i)=>{f.timer--;if(f.timer<=0)fruits.splice(i,1);});
+  for(let i=fruits.length-1;i>=0;i--){
+    const f=fruits[i];
+    if(Math.abs(pacman.x-(f.x+0.5))<0.8&&Math.abs(pacman.y-(f.y+0.5))<0.8){
+      score+=f.score;fruits.splice(i,1);playSound(1200,0.1,0.05);createParticles((f.x+0.5)*CELL,f.y*CELL,'#ff0',8);
+    }
+  }
+
+  ghosts.forEach(g=>{
+    if(g.eaten)return;
+    if(Math.abs(pacman.x-g.x)<0.8&&Math.abs(pacman.y-g.y)<0.8){
+      if(g.frightened&&!g.eaten){
+        g.eaten=true;g.frightened=false;score+=ghostScore;ghostScore*=2;
+        playSound(1500,0.08,0.05);
+      }else if(!g.eaten){
+        pacman.dead=true;pacman.deadFrame=0;playSound(200,0.3,0.08);
+      }
+    }
+  });
+
+  if(frightened){
+    frightTimer--;
+    if(frightTimer<=0){frightened=false;ghosts.forEach(g=>g.frightened=false);ghostScore=200;}
+  }
+
+  if(frame%4===0)ghosts.forEach(updateGhost);
+  ghosts.forEach(g=>g.frame++);
+}
+
+let frame=0,particles=[];
+
+function activateFrightened(){
+  frightened=true;frightTimer=400+level*50;
+  ghosts.forEach(g=>{if(!g.eaten)g.frightened=true;});
+  ghostScore=200;
+}
+
+function createParticles(x,y,color,count){
+  for(let i=0;i<count;i++){
+    particles.push({x,y,vx:(Math.random()-0.5)*4,vy:(Math.random()-0.5)*4,life:25,color,size:Math.random()*4+2});
+  }
+}
+
+function drawMaze(){
+  ctx.fillStyle='#000';ctx.fillRect(0,0,W,H);
+
+  for(let y=0;y<ROWS;y++){
+    for(let x=0;x<COLS;x++){
+      const cx=x*CELL,cy=y*CELL;
+      if(board[y][x]===1){
+        ctx.fillStyle='#2121de';
+        for(let dy=-1;dy<=1;dy++){
+          for(let dx=-1;dx<=1;dx++){
+            const ny=y+dy,nx=x+dx;
+            if(ny<0||ny>=ROWS||nx<0||nx>=COLS||board[ny][nx]!==1){
+              if(dx===0||dy===0){
+                ctx.fillRect(cx+CELL/2+dx*CELL/2-3,cy+CELL/2+dy*CELL/2-3,6,6);
+              }
+            }
+          }
+        }
+        ctx.fillRect(cx+2,cy+2,CELL-4,CELL-4);
+        if(y>0&&board[y-1][x]===1)ctx.fillRect(cx+2,cy-2,CELL-4,6);
+        if(y<ROWS-1&&board[y+1][x]===1)ctx.fillRect(cx+2,cy+CELL-4,CELL-4,6);
+        if(x>0&&board[y][x-1]===1)ctx.fillRect(cx-2,cy+2,6,CELL-4);
+        if(x<COLS-1&&board[y][x+1]===1)ctx.fillRect(cx+CELL-4,cy+2,6,CELL-4);
+      }else if(board[y][x]===2){
+        ctx.fillStyle='#ffb897';ctx.beginPath();
+        ctx.arc(cx+CELL/2,cy+CELL/2,3,0,Math.PI*2);ctx.fill();
+      }else if(board[y][x]===3){
+        ctx.fillStyle='#ffb897';ctx.beginPath();
+        const pulse=Math.sin(frame*0.1)*2+6;
+        ctx.arc(cx+CELL/2,cy+CELL/2,pulse,0,Math.PI*2);ctx.fill();
+      }
+    }
+  }
+
+  ctx.fillStyle='#2121de';
+  ctx.fillRect(7*CELL,7*CELL,5*CELL,3*CELL);
+  ctx.fillStyle='#000';ctx.fillRect(7*CELL+5,7*CELL+5,5*CELL-10,3*CELL-10);
+  ctx.fillStyle='#ffb897';ctx.font='10px monospace';ctx.textAlign='center';
+  ctx.fillText('READY!',9.5*CELL,8.7*CELL);
+}
+
+function drawPacman(){
+  if(pacman.dead){
+    ctx.fillStyle='#ff0';
+    const progress=Math.min(pacman.deadFrame/60,1);
+    ctx.beginPath();
+    ctx.arc(pacman.x*CELL,pacman.y*CELL,14,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#000';ctx.beginPath();
+    ctx.arc(pacman.x*CELL,pacman.y*CELL-5,3,0,Math.PI*2);ctx.fill();
+    return;
+  }
+
+  ctx.save();
+  ctx.translate(pacman.x*CELL,pacman.y*CELL);
+  const angle=[[0,-1],[0,1],[-1,0],[1,0]].indexOf(DIRS[pacman.dir])*Math.PI/2+Math.PI/2;
+  ctx.rotate(angle);
+  const open=Math.abs(Math.sin(pacman.mouth))*0.4;
+  ctx.fillStyle='#ff0';
+  ctx.beginPath();
+  ctx.moveTo(0,0);
+  ctx.arc(0,0,14,open,Math.PI*2-open);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#000';ctx.beginPath();
+  ctx.arc(3,-7,3,0,Math.PI*2);ctx.fill();
+  ctx.restore();
+}
+
+function drawGhosts(){
+  ghosts.forEach(g=>{
+    const cx=g.x*CELL,cy=g.y*CELL;
+    ctx.save();ctx.translate(cx,cy);
+
+    let color=g.eaten?'transparent':g.frightened?(frightTimer<120&&Math.floor(frame/8)%2===0?'#fff':'#2121de'):GHOST_COLORS[g.type];
+
+    if(!g.eaten){
+      ctx.fillStyle=color;
+      ctx.beginPath();
+      ctx.arc(0,-6,14,Math.PI,0);
+      ctx.lineTo(14,10);
+      for(let i=1;i<=3;i++)ctx.lineTo(14-i*9.3,10+(i%2===0?-5:0));
+      ctx.lineTo(-14,10);ctx.closePath();ctx.fill();
+
+      ctx.fillStyle='#fff';ctx.beginPath();
+      ctx.ellipse(-5,-8,5,7,0,0,Math.PI*2);ctx.fill();
+      ctx.fillStyle='#fff';ctx.beginPath();
+      ctx.ellipse(5,-8,5,7,0,0,Math.PI*2);ctx.fill();
+
+      const lookX=DIRS[g.dir][0]*2,lookY=DIRS[g.dir][1]*2;
+      ctx.fillStyle=g.frightened?'#fff':g.eaten?'transparent':'#00f';
+      ctx.beginPath();ctx.arc(-5+lookX,-8+lookY,3,0,Math.PI*2);ctx.fill();
+      ctx.beginPath();ctx.arc(5+lookX,-8+lookY,3,0,Math.PI*2);ctx.fill();
+    }else{
+      ctx.fillStyle='#fff';ctx.font='bold 14px monospace';ctx.textAlign='center';
+      ctx.fillText('200',0,0);
+    }
+
+    ctx.restore();
+  });
+}
+
+function drawFruits(){
+  fruits.forEach(f=>{
+    const cx=(f.x+0.5)*CELL,cy=(f.y+0.5)*CELL;
+    const colors={cherry:'#f00',strawberry:'#f04',orange:'#f80',apple:'#0f0',melon:'#080',galaxian:'#ff0',bell:'#ff0',key:'#fa0'};
+    ctx.fillStyle=colors[f.type]||'#ff0';ctx.beginPath();
+    ctx.arc(cx,cy+2,10,0,Math.PI*2);ctx.fill();
+    ctx.fillStyle='#fff';ctx.font='10px monospace';ctx.textAlign='center';
+    ctx.fillText(f.score,cx,cy-12);
+  });
+}
+
+function drawParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life--;
+    if(p.life<=0){particles.splice(i,1);continue;}
+    ctx.globalAlpha=p.life/25;ctx.fillStyle=p.color;
+    ctx.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size);
+  }
+  ctx.globalAlpha=1;
+}
+
+let audioCtx;
+function playSound(freq,dur,vol){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+  osc.type='square';osc.frequency.value=freq;
+  gain.gain.setValueAtTime(vol,audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+dur);
+  osc.connect(gain);gain.connect(audioCtx.destination);
+  osc.start();osc.stop(audioCtx.currentTime+dur);
+}
+
+function gameLoop(){
+  if(!gameRunning||paused)return;
+  frame++;
+  update();
+  drawMaze();drawFruits();drawGhosts();drawPacman();drawParticles();
+  updateUI();
+  requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='p'||e.key==='P'){togglePause();return;}
+  if(paused||!gameRunning)return;
+  switch(e.key){
+    case 'ArrowLeft':case 'a':case 'A':pacman.nextDir=2;break;
+    case 'ArrowRight':case 'd':case 'D':pacman.nextDir=3;break;
+    case 'ArrowUp':case 'w':case 'W':pacman.nextDir=0;break;
+    case 'ArrowDown':case 's':case 'S':pacman.nextDir=1;break;
+  }
+});
+
+document.getElementById('hiscore').textContent=hiScore;
+</script>
+</body>
+</html>

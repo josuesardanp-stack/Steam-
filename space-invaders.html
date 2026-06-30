@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SPACE INVADERS - Clasico</title>
+<style>
+  *{margin:0;padding:0;box-sizing:border-box}
+  body{background:#000;display:flex;justify-content:center;align-items:center;height:100vh;font-family:'Courier New',monospace;overflow:hidden}
+  #game-wrapper{display:flex;flex-direction:column;align-items:center}
+  #game-container{position:relative;border:2px solid #0f0;box-shadow:0 0 20px rgba(0,255,0,0.2)}
+  #ui{display:flex;justify-content:space-between;width:100%;padding:8px 20px;color:#0f0;font-size:16px;font-weight:bold;background:#000;border-bottom:1px solid #0f3}
+  #ui span{color:#fff}
+  canvas{display:block;background:#000}
+  #start-screen,#gameover-screen{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center;background:rgba(0,0,0,0.94);z-index:10;color:#0f0}
+  #start-screen h1{font-size:48px;color:#0f0;text-shadow:0 0 15px #0f0,0 0 30px #0f0;letter-spacing:6px;margin-bottom:5px;animation:scan 2s linear infinite}
+  @keyframes scan{0%,100%{text-shadow:0 0 15px #0f0,0 0 30px #0f0}50%{text-shadow:0 0 25px #0f0,0 0 50px #0f0}}
+  #start-screen .subtitle{color:#0a0;font-size:12px;letter-spacing:10px;margin-bottom:25px}
+  .controls{color:#888;font-size:12px;margin:8px 0;text-align:center}
+  .controls span{color:#0f0;margin:0 10px}
+  .enemy-preview{display:flex;gap:30px;margin:15px 0;align-items:center}
+  .enemy-row{display:flex;align-items:center;gap:10px;color:#ccc;font-size:13px}
+  .btn{margin-top:20px;padding:12px 45px;font-size:18px;background:#0f0;color:#000;border:none;cursor:pointer;font-weight:bold;text-transform:uppercase;font-family:'Courier New',monospace;letter-spacing:2px;transition:all 0.2s;box-shadow:0 0 15px rgba(0,255,0,0.3)}
+  .btn:hover{background:#0a0;transform:scale(1.05);box-shadow:0 0 25px rgba(0,255,0,0.5)}
+  #gameover-screen h1{font-size:44px;color:#f00;text-shadow:0 0 20px #f00;margin-bottom:15px}
+  #gameover-screen p{color:#0f0;font-size:16px;margin:4px 0}
+  #new-record{color:#ff0;font-size:22px;text-shadow:0 0 15px #ff0;animation:blink 0.5s infinite;margin:10px 0}
+  @keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+  .hidden{display:none!important}
+  #lives{display:flex;gap:5px;align-items:center}
+  .ship-icon{width:20px;height:12px;background:#0f0;clip-path:polygon(50% 0%,100% 100%,0% 100%)}
+</style>
+<base target="_blank">
+</head>
+<body>
+<div id="game-wrapper">
+  <div id="game-container">
+    <div id="ui">
+      <div>SCORE: <span id="score">0000</span></div>
+      <div style="color:#0a0;font-size:13px">SPACE INVADERS</div>
+      <div id="lives"><span style="color:#0f0">VIDAS:</span></div>
+    </div>
+    <canvas id="game" width="700" height="600"></canvas>
+    <div id="start-screen">
+      <h1>SPACE INVADERS</h1>
+      <div class="subtitle">CLASICO</div>
+      <div class="enemy-preview">
+        <div class="enemy-row"><canvas id="preview1" width="30" height="24"></canvas><span>= 10 PTS</span></div>
+        <div class="enemy-row"><canvas id="preview2" width="30" height="24"></canvas><span>= 20 PTS</span></div>
+        <div class="enemy-row"><canvas id="preview3" width="30" height="24"></canvas><span>= 30 PTS</span></div>
+      </div>
+      <div class="controls">
+        <span>← →</span> Mover <span>ESPACIO</span> Disparar <span>P</span> Pausa
+      </div>
+      <button class="btn" onclick="startGame()">JUGAR</button>
+    </div>
+    <div id="gameover-screen" class="hidden">
+      <h1>GAME OVER</h1>
+      <p>Score: <span id="final-score" style="font-size:28px">0</span></p>
+      <p>Wave: <span id="final-wave">0</span></p>
+      <div id="new-record" class="hidden">NEW HIGH SCORE!</div>
+      <button class="btn" onclick="resetGame()">REINTENTAR</button>
+    </div>
+  </div>
+</div>
+<script>
+const canvas=document.getElementById('game'),ctx=canvas.getContext('2d');
+const W=700,H=600,GROUND=H-30;
+let player={x:350,y:GROUND-30,w:36,h:24,frame:0},bullets=[],enemyBullets=[],aliens=[],barriers=[],particles=[],ufo=null,score=0,hiScore=localStorage.getItem('si-hi')||0,wave=1,lives=3,gameRunning=false,paused=false,alienDir=1,alienSpeed=0.5,alienDrop=false,alienStep=0,lastShot=0,ufoTimer=0,screenShake=0,frame=0,alienMoveTimer=0;
+
+const ALIEN_SPRITES={
+  SQUID:[[0,0,1,0,0,0,0,1,0,0],[0,0,0,1,0,0,1,0,0,0],[0,0,1,1,1,1,1,1,0,0],[0,1,1,0,1,1,0,1,1,0],[1,1,1,1,1,1,1,1,1,1],[1,0,1,1,1,1,1,1,0,1],[1,0,1,0,0,0,0,1,0,1],[0,0,0,1,1,1,1,0,0,0]],
+  CRAB:[[0,0,1,0,0,0,0,0,1,0,0],[0,0,0,1,0,0,0,1,0,0,0],[0,0,1,1,1,1,1,1,1,0,0],[0,1,1,0,1,1,1,0,1,1,0],[1,1,1,1,1,1,1,1,1,1,1],[1,0,1,1,1,1,1,1,1,0,1],[1,0,1,0,0,0,0,0,1,0,1],[0,0,0,1,1,0,1,1,0,0,0]],
+  OCTOPUS:[[0,0,0,0,1,1,0,0,0,0],[0,0,0,1,1,1,1,0,0,0],[0,0,1,1,1,1,1,1,0,0],[0,1,1,0,1,1,0,1,1,0],[0,1,1,1,1,1,1,1,1,0],[0,0,1,0,0,0,0,1,0,0],[0,1,0,0,0,0,0,0,1,0],[1,0,0,0,0,0,0,0,0,1]]
+};
+
+function drawSprite(ctx,sprite,x,y,size,color){
+  ctx.fillStyle=color;
+  sprite.forEach((row,ry)=>{
+    row.forEach((cell,cx)=>{
+      if(cell)ctx.fillRect(x+cx*size,y+ry*size,size-1,size-1);
+    });
+  });
+}
+
+function initPreview(){
+  const c1=document.getElementById('preview1').getContext('2d');
+  drawSprite(c1,ALIEN_SPRITES.SQUID,2,2,2,'#f0f');
+  const c2=document.getElementById('preview2').getContext('2d');
+  drawSprite(c2,ALIEN_SPRITES.CRAB,1,2,2,'#0f0');
+  const c3=document.getElementById('preview3').getContext('2d');
+  drawSprite(c3,ALIEN_SPRITES.OCTOPUS,0,2,2,'#ff0');
+}
+initPreview();
+
+function initWave(){
+  aliens=[];barriers=[];enemyBullets=[];bullets=[];ufo=null;
+  const types=['SQUID','CRAB','OCTOPUS'];const colors=['#f0f','#0f0','#ff0'];const scores=[30,20,10];
+  const rows=[0,0,1,1,2];
+  for(let row=0;row<5;row++){
+    const t=rows[row];
+    for(let col=0;col<10;col++){
+      aliens.push({
+        x:80+col*50,y:60+row*40,
+        w:22,h:18,
+        type:types[t],color:colors[t],score:scores[t],
+        frame:0,col:col,row:row
+      });
+    }
+  }
+
+  for(let i=0;i<4;i++){
+    const bx=100+i*160;
+    barriers.push({x:bx,y:GROUND-75,w:80,h:55,blocks:createBarrierBlocks(bx,GROUND-75)});
+  }
+}
+
+function createBarrierBlocks(bx,by){
+  const blocks=[];
+  const shape=[[0,1,1,1,1,1,1,0],[1,1,1,1,1,1,1,1],[1,1,1,1,1,1,1,1],[1,1,1,0,0,1,1,1],[1,1,0,0,0,0,1,1]];
+  for(let y=0;y<shape.length;y++){
+    for(let x=0;x<shape[y].length;x++){
+      if(shape[y][x])blocks.push({x:bx+x*10,y:by+y*10,w:10,h:10});
+    }
+  }
+  return blocks;
+}
+
+function startGame(){
+  document.getElementById('start-screen').classList.add('hidden');
+  gameRunning=true;paused=false;score=0;wave=1;lives=3;alienDir=1;alienSpeed=0.5;
+  player.x=350;initWave();updateUI();updateLives();requestAnimationFrame(gameLoop);
+}
+
+function resetGame(){
+  document.getElementById('gameover-screen').classList.add('hidden');
+  startGame();
+}
+
+function togglePause(){
+  if(!gameRunning)return;paused=!paused;if(!paused)requestAnimationFrame(gameLoop);
+}
+
+function gameOver(){
+  gameRunning=false;
+  document.getElementById('final-score').textContent=score;
+  document.getElementById('final-wave').textContent=wave;
+  if(score>hiScore){hiScore=score;localStorage.setItem('si-hi',hiScore);document.getElementById('new-record').classList.remove('hidden');}
+  else{document.getElementById('new-record').classList.add('hidden');}
+  document.getElementById('gameover-screen').classList.remove('hidden');
+}
+
+function updateUI(){
+  document.getElementById('score').textContent=String(score).padStart(4,'0');
+}
+
+function updateLives(){
+  const c=document.getElementById('lives');
+  let html='<span style="color:#0f0">VIDAS:</span>';
+  for(let i=0;i<lives;i++)html+='<div class="ship-icon"></div>';
+  c.innerHTML=html;
+}
+
+function moveAliens(){
+  alienMoveTimer+=alienSpeed+(wave*0.1);
+  if(alienMoveTimer<1)return;alienMoveTimer=0;
+
+  let edge=false;
+  aliens.forEach(a=>{
+    if(a.x<=20&&alienDir===-1)edge=true;
+    if(a.x>=W-40&&alienDir===1)edge=true;
+  });
+
+  if(edge){
+    alienDir*=-1;
+    aliens.forEach(a=>{a.y+=20;}); 
+    if(aliens.some(a=>a.y>=GROUND-60)){
+      lives=0;updateLives();gameOver();return;
+    }
+  }else{
+    aliens.forEach(a=>{a.x+=alienDir*12;a.frame=(a.frame+1)%2;});
+  }
+}
+
+function alienShoot(){
+  if(aliens.length===0)return;
+  const shooters=aliens.filter(a=>Math.random()<0.015+wave*0.005);
+  shooters.forEach(a=>{
+    enemyBullets.push({x:a.x+a.w/2,y:a.y+a.h,vy:3+wave*0.3,color:'#0f0'});
+  });
+}
+
+function updateBullets(){
+  for(let i=bullets.length-1;i>=0;i--){
+    const b=bullets[i];b.y-=10;
+    if(b.y<0){bullets.splice(i,1);continue;}
+
+    for(let j=aliens.length-1;j>=0;j--){
+      const a=aliens[j];
+      if(b.x>a.x&&b.x<a.x+a.w&&b.y>a.y&&b.y<a.y+a.h){
+        score+=a.score;bullets.splice(i,1);
+        createParticles(a.x+a.w/2,a.y+a.h/2,a.color,10);
+        aliens.splice(j,1);playSound(600,0.06,0.06);
+        break;
+      }
+    }
+
+    if(ufo&&b.x>ufo.x&&b.x<ufo.x+ufo.w&&b.y>ufo.y&&b.y<ufo.y+ufo.h){
+      const pts=[50,100,150,300][Math.floor(Math.random()*4)];
+      score+=pts;ufo=null;ufoTimer=0;
+      createParticles(ufo.x+ufo.w/2,ufo.y+ufo.h/2,'#f00',15);
+      playSound(1500,0.1,0.05);
+    }
+  }
+
+  for(let i=enemyBullets.length-1;i>=0;i--){
+    const b=enemyBullets[i];b.y+=b.vy;
+    if(b.y>H){enemyBullets.splice(i,1);continue;}
+
+    if(b.x>player.x&&b.x<player.x+player.w&&b.y>player.y&&b.y<player.y+player.h){
+      lives--;updateLives();enemyBullets.splice(i,1);screenShake=12;
+      createParticles(player.x+player.w/2,player.y+player.h/2,'#0f0',12);
+      playSound(200,0.2,0.08);
+      if(lives<=0)gameOver();
+    }
+
+    barriers.forEach(bar=>{
+      for(let k=bar.blocks.length-1;k>=0;k--){
+        const bk=bar.blocks[k];
+        if(b.x>bk.x&&b.x<bk.x+bk.w&&b.y>bk.y&&b.y<bk.y+bk.h){
+          bar.blocks.splice(k,1);enemyBullets.splice(i,1);
+          createParticles(bk.x+bk.w/2,bk.y+bk.h/2,'#0f8',5);
+          break;
+        }
+      }
+    });
+  }
+
+  barriers.forEach(bar=>{
+    for(let i=bar.blocks.length-1;i>=0;i--){
+      const bk=bar.blocks[i];
+      let hit=false;
+      for(let b of bullets){
+        if(b.x>bk.x&&b.x<bk.x+bk.w&&b.y>bk.y&&b.y<bk.y+bk.h){bullets.splice(bullets.indexOf(b),1);hit=true;break;}
+      }
+      if(hit){bar.blocks.splice(i,1);createParticles(bk.x+bk.w/2,bk.y+bk.h/2,'#0f8',4);}
+    }
+  });
+}
+
+function updateUFO(){
+  ufoTimer++;
+  if(!ufo&&ufoTimer>400&&Math.random()<0.005){
+    ufo={x:-50,y:30,w:48,h:20,speed:2+Math.random()};
+  }
+  if(ufo){
+    ufo.x+=ufo.speed;
+    if(ufo.x>W+50)ufo=null;
+  }
+}
+
+function createParticles(x,y,color,count){
+  for(let i=0;i<count;i++){
+    particles.push({x,y,vx:(Math.random()-0.5)*5,vy:(Math.random()-0.5)*5,life:20,color,size:Math.random()*3+2});
+  }
+}
+
+function updateParticles(){
+  for(let i=particles.length-1;i>=0;i--){
+    const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.life--;
+    if(p.life<=0)particles.splice(i,1);
+  }
+  if(screenShake>0)screenShake--;
+}
+
+function drawAlien(a){
+  const sprite=ALIEN_SPRITES[a.type];
+  const alt=a.frame%2===0?0:1;
+  ctx.fillStyle=a.color;
+  sprite.forEach((row,ry)=>{
+    row.forEach((cell,cx)=>{
+      if(cell){
+        const ox=alt&&(cx===0||cx===row.length-1)?(cx===0?-1:1):0;
+        ctx.fillRect(a.x+cx*3+ox,a.y+ry*3,2,2);
+      }
+    });
+  });
+}
+
+function drawUFO(){
+  if(!ufo)return;
+  const u=ufo;
+  ctx.fillStyle='#f00';
+  ctx.beginPath();ctx.ellipse(u.x+u.w/2,u.y+u.h/2,u.w/2,u.h/3,0,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle='#800';ctx.fillRect(u.x+8,u.y+4,u.w-16,4);
+  ctx.fillStyle='#fff';
+  for(let i=0;i<5;i++)ctx.fillRect(u.x+10+i*7,u.y+8,3,3);
+  if(frame%20<10){ctx.fillStyle='#f80';ctx.fillRect(u.x+u.w/2-2,u.y-4,4,4);}
+}
+
+function drawBarriers(){
+  barriers.forEach(bar=>{
+    bar.blocks.forEach(bk=>{
+      ctx.fillStyle='#0f8';ctx.fillRect(bk.x,bk.y,bk.w,bk.h);
+      ctx.fillStyle='#0a6';ctx.fillRect(bk.x,bk.y,bk.w,2);
+      ctx.fillStyle='#0c8';ctx.fillRect(bk.x,bk.y,2,bk.h);
+    });
+  });
+}
+
+function drawPlayer(){
+  const p=player;
+  ctx.fillStyle='#0f0';
+  ctx.beginPath();
+  ctx.moveTo(p.x+p.w/2,p.y);
+  ctx.lineTo(p.x+p.w,p.y+p.h);
+  ctx.lineTo(p.x,p.y+p.h);
+  ctx.closePath();ctx.fill();
+  ctx.fillStyle='#0a0';
+  ctx.fillRect(p.x+p.w/2-4,p.y+10,8,10);
+  if(frame%15<7){
+    ctx.fillStyle='#0f8';
+    ctx.fillRect(p.x+p.w/2-2,p.y+p.h-4,4,8);
+  }
+}
+
+function drawBullets(){
+  bullets.forEach(b=>{
+    ctx.fillStyle='#fff';ctx.shadowColor='#fff';ctx.shadowBlur=6;
+    ctx.fillRect(b.x-2,b.y,4,12);
+    ctx.shadowBlur=0;
+  });
+  enemyBullets.forEach(b=>{
+    ctx.fillStyle=b.color;ctx.shadowColor=b.color;ctx.shadowBlur=5;
+    ctx.beginPath();ctx.arc(b.x,b.y,4,0,Math.PI*2);ctx.fill();
+    ctx.shadowBlur=0;
+  });
+}
+
+function drawParticles(){
+  particles.forEach(p=>{
+    ctx.globalAlpha=p.life/20;
+    ctx.fillStyle=p.color;
+    ctx.fillRect(p.x-p.size/2,p.y-p.size/2,p.size,p.size);
+  });
+  ctx.globalAlpha=1;
+}
+
+function drawStars(){
+  ctx.fillStyle='#fff';
+  for(let i=0;i<60;i++){
+    const sx=(i*137+frame*0.1)%W;
+    const sy=(i*53)%H;
+    ctx.globalAlpha=Math.sin(frame*0.02+i)*0.5+0.5;
+    ctx.fillRect(sx,sy,1.5,1.5);
+  }
+  ctx.globalAlpha=1;
+}
+
+function drawGround(){
+  ctx.fillStyle='#030';ctx.fillRect(0,GROUND,W,H-GROUND);
+  for(let x=0;x<W;x+=20){
+    ctx.fillStyle='#0f0';ctx.fillRect(x,GROUND,10,3);
+  }
+}
+
+let audioCtx;
+function playSound(freq,dur,vol){
+  if(!audioCtx)audioCtx=new(window.AudioContext||window.webkitAudioContext)();
+  const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+  osc.type='square';osc.frequency.value=freq;
+  gain.gain.setValueAtTime(vol,audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01,audioCtx.currentTime+dur);
+  osc.connect(gain);gain.connect(audioCtx.destination);
+  osc.start();osc.stop(audioCtx.currentTime+dur);
+}
+
+function gameLoop(){
+  if(!gameRunning||paused)return;
+  frame++;
+
+  ctx.save();
+  if(screenShake>0){
+    ctx.translate((Math.random()-0.5)*screenShake,(Math.random()-0.5)*screenShake);
+  }
+
+  moveAliens();alienShoot();updateBullets();updateUFO();updateParticles();
+
+  ctx.clearRect(0,0,W,H);
+  drawStars();drawGround();drawBarriers();drawUFO();
+  aliens.forEach(drawAlien);
+  drawPlayer();drawBullets();drawParticles();
+
+  if(aliens.length===0){
+    wave++;initWave();score+=100*wave;
+    createParticles(W/2,H/2,'#ff0',20);
+  }
+
+  ctx.restore();
+  updateUI();
+  requestAnimationFrame(gameLoop);
+}
+
+document.addEventListener('keydown',e=>{
+  if(e.key==='p'||e.key==='P'){togglePause();return;}
+  if(paused||!gameRunning)return;
+  switch(e.key){
+    case 'ArrowLeft':case 'a':case 'A':player.x=Math.max(10,player.x-8);break;
+    case 'ArrowRight':case 'd':case 'D':player.x=Math.min(W-player.w-10,player.x+8);break;
+    case ' ':case 'ArrowUp':
+      if(Date.now()-lastShot>250){
+        bullets.push({x:player.x+player.w/2,y:player.y});
+        lastShot=Date.now();playSound(1000,0.04,0.04);
+      }
+      break;
+  }
+});
+</script>
+</body>
+</html>
